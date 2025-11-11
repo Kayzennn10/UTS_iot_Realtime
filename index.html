@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard End-User Real-Time (Parsing JSON)</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; background-color: #f4f4f4; }
+        h1 { color: #333; }
+        .data-box { 
+            margin-bottom: 20px; 
+            padding: 15px; 
+            border: 1px solid #ccc; 
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.1);
+        }
+        h3 { border-bottom: 2px solid #eee; padding-bottom: 5px; color: #007bff; }
+        ul { list-style: none; padding-left: 0; }
+        li { line-height: 1.6; border-bottom: 1px dotted #eee; }
+        pre { background: #e9ecef; padding: 10px; border-radius: 4px; overflow-x: auto; }
+        #status { font-weight: bold; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Dashboard Sensor IoT</h1>
+    <p id="status">Status: Memuat...</p>
+    <div id="output">
+    </div>
+
+    <script>
+        // PASTIKAN GANTI DENGAN URL API ANDA YANG BENAR
+        const API_URL = 'http://localhost/utsiot/api_sensor.php'; 
+        
+        // Interval update data (misalnya, setiap 3 detik, disinkronkan dengan kiriman Wokwi)
+        const UPDATE_INTERVAL = 3000; 
+
+        async function fetchData() {
+            const statusElement = document.getElementById('status');
+            statusElement.textContent = `Status: Memuat data terbaru...`;
+            statusElement.style.color = '#ffc107'; // Kuning
+
+            try {
+                const response = await fetch(API_URL);
+                
+                if (!response.ok) {
+                    throw new Error(`Gagal mengambil data dari API. Status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                displayData(data);
+                
+                statusElement.textContent = `Status: Berhasil diperbarui @ ${new Date().toLocaleTimeString()}`;
+                statusElement.style.color = '#28a745'; // Hijau
+
+            } catch (error) {
+                document.getElementById('output').innerHTML = `<p style="color: red;">Error: ${error.message}. Cek Laragon dan Python Gateway.</p>`;
+                statusElement.textContent = `Status: ERROR! Gagal terhubung ke API.`;
+                statusElement.style.color = '#dc3545'; // Merah
+            }
+        }
+
+        function displayData(data) {
+            let html = '';
+            
+            // Ambil data terbaru (asumsi Item 1/Index 0 di array detail adalah yang terbaru)
+            const currentData = data.nilai_suhu_max_humid_max[0] || {}; 
+
+            // --- 1. Blok Gabungan: Terkini & Statistik ---
+            html += '<div class="data-box">';
+            
+            // A. Nilai Terkini (Real-Time)
+            html += '<h3>💡 Nilai Sensor Terkini</h3>';
+            if (currentData.suhun) {
+                html += `<p>Suhu Saat Ini: <strong>${currentData.suhun}°C</strong></p>`;
+                html += `<p>Kelembapan Saat Ini: <strong>${currentData.humid}%</strong></p>`;
+                html += `<p>Cahaya (Lux) Saat Ini: <strong>${currentData.kecerahan}</strong></p>`;
+                html += `<p style="font-size: 0.8em; color: #6c757d;">Diperoleh pada: ${currentData.timestamp}</p>`;
+            } else {
+                html += `<p>Belum ada data detail yang tersedia.</p>`;
+            }
+
+            // Tambahkan pemisah visual
+            html += '<hr style="margin: 15px 0;">';
+            
+            // B. Statistik Agregasi (Maks, Min, Rata-rata)
+            html += '<h3>📊 Statistik Agregasi (Seluruh Riwayat)</h3>';
+            html += `<p>Suhu Maksimum: <strong>${data.suhumax}</strong>°C</p>`;
+            html += `<p>Suhu Minimum: <strong>${data.suhumin}</strong>°C</p>`;
+            html += `<p>Suhu Rata-rata: <strong>${data.suhurata}</strong>°C</p>`;
+
+            html += '</div>'; // Akhir data-box
+
+            // --- 2. Array nilai_suhu_max_humid_max (Detail) ---
+            html += '<div class="data-box"><h3>🌡️ Riwayat Detail Data (Tertentu)</h3>';
+            data.nilai_suhu_max_humid_max.forEach((item, index) => {
+                html += `<h4>Item ${index + 1}</h4>`;
+                html += `<ul>
+                            <li>ID (idx): <strong>${item.idx}</strong></li>
+                            <li>Suhu (suhun): <strong>${item.suhun}°C</strong></li>
+                            <li>Kelembaban (humid): <strong>${item.humid}%</strong></li>
+                            <li>Kecerahan: <strong>${item.kecerahan}</strong></li>
+                            <li>Timestamp: <strong>${item.timestamp}</strong></li>
+                         </ul>`;
+            });
+            html += '</div>';
+
+            // --- 3. Array month_year_max ---
+            html += '<div class="data-box"><h3>📅 Bulan/Tahun Max</h3>';
+            data.month_year_max.forEach((item, index) => {
+                html += `<p>Data ${index + 1}: <strong>${item.month_year}</strong></p>`;
+            });
+            html += '</div>';
+            
+            // Tampilkan JSON mentah untuk debugging
+            html += '<h3>JSON Mentah (Raw Output)</h3>';
+            html += `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+
+            document.getElementById('output').innerHTML = html;
+        }
+
+        function startRealTimeUpdate() {
+            // Panggil fetchData() pertama kali
+            fetchData(); 
+            // Atur interval agar fetchData dipanggil setiap 3 detik
+            setInterval(fetchData, UPDATE_INTERVAL); 
+        }
+
+        // Mulai update data saat halaman dimuat
+        window.onload = startRealTimeUpdate; 
+    </script>
+</body>
+</html>
